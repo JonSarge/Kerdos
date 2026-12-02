@@ -92,6 +92,9 @@ load('gb_racing_data_nh.rda')
 # price intervals
 bsp_int=c(seq(0, 10, 2.5), 15, 25, 50, 1001)
 
+# import new K ratings
+kerdos_ratings_new <- read.csv('kerdos_ratings_new.csv')
+
 # jockey/trainer ratings data
 jockey_ratings <- read.csv('jockey_ratings.csv')
 trainer_ratings <- read.csv('trainer_ratings.csv')
@@ -311,7 +314,12 @@ gb_jumps_all_cols <- gb_racing_data_nh %>%
   group_by(raceid) %>%
   mutate(fave_price=min(ispdecimal)) %>% 
   ungroup() %>%
-  arrange(scheduledtimeofracegmt)
+  arrange(scheduledtimeofracegmt) #%>%
+
+  # # join new k ratings
+  # left_join(., kerdos_ratings_new, by=c('raceid', 'horsecode')) %>%
+  # rename(pre_race_rating_adjusted_1=pre_race_rating_adjusted,
+  #        pre_race_rating_adjusted=new_rating_adjusted)
 
 
 # dupe records
@@ -451,7 +459,7 @@ pre_model_data <- gb_jumps_all_cols %>%
          runners_under_5=sum(bsp_60<5),
          raceclass_5_6=fct(ifelse(raceclass %in% c(5, 6), 1, 0))) %>% ungroup() %>%
     # join class data
-  left_join(., class_rankings, by=c('racetype', 'racecode', 'raceclass', 'age_category', 'sex_category')) %>%
+  #left_join(., class_rankings, by=c('racetype', 'racecode', 'raceclass', 'age_category', 'sex_category')) %>%
   #left_join(., class_ranking_groups_fill, by=c('racecode', 'raceclass', 'age_category')) %>% 
   mutate(#category_rank=ifelse(is.na(category_rank), rank_median, category_rank),
          #category_blended_score=ifelse(is.na(category_blended_score), blended_score_ave, category_blended_score),
@@ -599,7 +607,7 @@ ratings_remove <- pre_model_data %>%
 #   if(nrow(pre_model_data_sql)>0) dbWriteTable(kon, name='gb_racing_data', value=pre_model_data_sql, append=T, row.names=F)
 # }
 
-dbDisconnect(kon)
+# dbDisconnect(kon)
 
 # 
 # 

@@ -51,7 +51,7 @@ target_var = 'finish_group_binary'
 
 # Predict finish position using tidymodels
 model_vars = c(
-  'kerdos_rating_z',
+  #'kerdos_rating_z',
   'kerdos_rating_rank',
   'fave_price',
   'distance_m',
@@ -64,15 +64,24 @@ model_vars = c(
   'bf_prob_run1_fluc',
   'bf_prob_60_5',
   'pace_pred',
-  #'raceclass',
   'racetype',
+  #'raceclass',
   #'racecode',
-  'won_a_race',
   'iphintsoverallpace',
   'field_size',
-  'jockey_rating', # FIX NA's
+  'won_a_race',
+  'ratingstars'
+  #'tissuepricedecimal'
+  #'runs_since_win',
+  #'days_since_win',
+  #'winsatcourse',
+  #'winsatdistance',
+  #'rating123',
+  #'significantimprover',
+  #'hottrainer'
+  #'jockey_rating', # FIX NA's
   #'trainer_rating' # FIX NA's
-  'jockey_rating_top'
+  #'jockey_rating_top'
   # 'jockey_in_form',
   # 'rating_stars'
   #'trainer_rating_top'
@@ -95,14 +104,13 @@ for(j in 1:sim_n){
 # modelling df w. final filters    
 model_data <- pre_model_data %>%  
   filter(!raceid %in% ratings_remove$raceid, # ADD 1-2 K=NULL RACES BACK IN
-         !(preraceadjustedrating >= 70 & kerdos_rating < 30), # fix this in racing data script
-         raceclass %in% c(4:6), # Separate model for C1 races
-         numberofrunners >= 4,
+         raceclass %in% c(4:5), # Separate model for C1 races
+         numberofrunners >= 5,
          !is.na(bf_prob_60), # A few missing from Apr 2024
          !is.na(kerdos_rating_z), # INVESTIGATE!!!
          !is.na(pace_pred),
          !is.na(positionofficial),
-         !is.na(jockey_rating),
+         #!is.na(jockey_rating),
          #!is.na(trainer_rating)
          #racetype == 'Hurdle'
   ) %>% unique()
@@ -136,7 +144,7 @@ test_data <- model_data %>%
 tuneModels = 0; randomGrid = 1; randomGridSize = 10 
 
 # Create tuning grid with specified values
-trees = 500 # specify n trees sequence
+trees = 250 # specify n trees sequence
 min_n = 10 # specify minimum tree n sequenc
 tree_depth = 3
 learn_rate = 0.1
@@ -145,7 +153,7 @@ loss_reduction = 0.01
 # run predictions off saved files
 savedObjPreds = 0
 if(savedObjPreds==1) savedWinprobObj = 'gb_AW_winprobs_2026-10-08.rds' # edit obj name here
-source('uk_racing_model_tune.R') # xbg tuning script
+source('uk_racing_model_tune_v1.R') # xbg tuning script
 
 #### generate results ####
 test_pnl_dat <- pnl_df(c(1:6)) %>%

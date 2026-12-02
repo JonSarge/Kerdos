@@ -60,22 +60,24 @@ model_vars = c(
   'daysoff',
   'sb_m',
   'bf_prob_60',
-  #'bf_prob_60_rank',
+  'bf_prob_60_rank',
   'bf_prob_run1_fluc',
   'bf_prob_60_5',
   'pace_pred',
-  'raceclass',
+  #'raceclass',
   'racetype',
-  'racecode',
+  #'racecode',
   'won_a_race',
   'iphintsoverallpace',
-  'field_size'
-  #'goingabbrev'
-  #'jockey_rating_top',
+  'field_size',
+  'jockey_rating', # FIX NA's
+  #'trainer_rating' # FIX NA's
+  'jockey_rating_top'
+  # 'jockey_in_form',
+  # 'rating_stars'
   #'trainer_rating_top'
   #'coursename',
   #'category_blended_score'
-  #'field_size'
   )
 
 
@@ -100,6 +102,8 @@ model_data <- pre_model_data %>%
          !is.na(kerdos_rating_z), # INVESTIGATE!!!
          !is.na(pace_pred),
          !is.na(positionofficial),
+         !is.na(jockey_rating),
+         #!is.na(trainer_rating)
          #racetype == 'Hurdle'
   ) %>% unique()
 
@@ -108,16 +112,15 @@ model_formula = as.formula(paste(target_var, '~', paste(model_vars, collapse = "
 
 # train/test dates
 train_date_start = '2024-01-01'
-test_date_start = '2026-02-01'   # run from 1st June with training data up to 30th May
+test_date_start = '2026-01-01'   # run from 1st June with training data up to 30th May
 test_date_end = '2026-12-31'
 
 # training sample w final filtering
 train_data <- model_data %>% 
   filter(meetingdate >= train_date_start,
          meetingdate < test_date_start,
+         racecode %in% c('I', 'IA'), # low quality/sample races  
          #between(betfairwinsp, 1.3, 100)
-         #kerdos_rating_rank %in% c(1:6)
-         #racecode %in% c('I', 'IA'), # low quality/sample races  
          ) %>%
   select(raceid, meetingdate, all_of(model_vars), all_of(target_var)) # final select
 
@@ -145,13 +148,13 @@ if(savedObjPreds==1) savedWinprobObj = 'gb_AW_winprobs_2026-10-08.rds' # edit ob
 source('uk_racing_model_tune.R') # xbg tuning script
 
 #### generate results ####
-test_pnl_dat <- pnl_df(c(1:4)) %>%
+test_pnl_dat <- pnl_df(c(1:6)) %>%
   select(all_of(race_vars), year, month, all_of(model_vars), c(win:conf_level), 
          -winclass, goingabbrev) %>% # Rating_Jockey, Rating_Trainer, 
   relocate(starts_with('betfairwin'), .before=winprob) %>%
   rename(surface=racesurfacename) %>%
   filter(racecode %in% c('I', 'IA'),  #!racecode %in% c('GA', 'S', 'W', 'E', 'X', 'IA', 'P'),
-         racetype == 'Hurdle'
+         #racetype == 'Chase'
          ) %>%
   mutate(bf_firm=ifelse(bf_prob_5 > bf_prob_60, 1, 0),
          bf_int = sim_ints[i],

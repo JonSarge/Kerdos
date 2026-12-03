@@ -96,14 +96,21 @@ bsp_int=c(seq(0, 10, 2.5), 15, 25, 50, 1001)
 kerdos_ratings_new <- read.csv('kerdos_ratings_new.csv')
 
 # jockey/trainer ratings data
-jockey_ratings <- read.csv('jockey_ratings.csv')
-trainer_ratings <- read.csv('trainer_ratings.csv')
+jockey_ratings <- read.csv('jockey_ratings_nh.csv')
+trainer_ratings <- read.csv('trainer_ratings_nh.csv')
 
 # use mins to fill na's not in a jockey period
 jockey_rating_mins <- jockey_ratings %>% 
-  group_by(jockeyfullname=Jockey) %>% 
-  summarise(Rating_Jockey_min=min(RATING)) %>% 
+  group_by(jockeyfullname) %>% 
+  summarise(Rating_Jockey_min=min(jockey_rating_overall)) %>% 
   ungroup()
+
+# use mins to fill na's not in a jockey period
+trainer_rating_mins <- trainer_ratings %>% 
+  group_by(trainerfullname) %>% 
+  summarise(Rating_Trainer_min=min(trainer_rating_overall)) %>% 
+  ungroup()
+
 
 
 #### market data prep - join to pre_model_data below ####
@@ -227,7 +234,7 @@ gb_jumps_all_cols <- gb_racing_data_nh %>%
          year=year(meetingdate),
          month=month(meetingdate, label = TRUE, abbr = TRUE),
          # 6-monthly Period (for ratings)
-         Period = case_when(
+         period = case_when(
            meetingdate >= "2023-07-01" & meetingdate <= "2023-12-31" ~ 0,
            meetingdate >= "2024-01-01" & meetingdate <= "2024-06-30" ~ 1,
            meetingdate >= "2024-07-01" & meetingdate <= "2024-12-31" ~ 2,
@@ -314,12 +321,7 @@ gb_jumps_all_cols <- gb_racing_data_nh %>%
   group_by(raceid) %>%
   mutate(fave_price=min(ispdecimal)) %>% 
   ungroup() %>%
-  arrange(scheduledtimeofracegmt) #%>%
-
-  # # join new k ratings
-  # left_join(., kerdos_ratings_new, by=c('raceid', 'horsecode')) %>%
-  # rename(pre_race_rating_adjusted_1=pre_race_rating_adjusted,
-  #        pre_race_rating_adjusted=new_rating_adjusted)
+  arrange(scheduledtimeofracegmt)
 
 
 # dupe records
@@ -428,10 +430,10 @@ pre_model_data <- gb_jumps_all_cols %>%
   relocate(contains('kerdos_rating'), .after=pre_race_rating_adjusted) %>%
   select(!c(all_of(na_cols), all_of(zero_cols))) %>%
   # attach jockey/trainer ratings
-  left_join(., jockey_ratings %>% select(jockeyfullname=Jockey, Period, Rating=RATING),
-           by=c('jockeyfullname', 'Period')) %>%
-  left_join(., trainer_ratings %>% select(trainerfullname=Trainer, Period, Rating=OVERALL),
-           by=c('trainerfullname', 'Period'), suffix=c('_Jockey', '_Trainer')) %>%
+  left_join(., jockey_ratings %>% select(jockeyfullname, period, Rating=jockey_rating_overall),
+           by=c('jockeyfullname', 'period')) %>%
+  left_join(., trainer_ratings %>% select(trainerfullname, period, Rating=trainer_rating_overall),
+           by=c('trainerfullname', 'period'), suffix=c('_Jockey', '_Trainer')) %>%
   #join minimum jockey rating to replace NA's
   left_join(., jockey_rating_mins, by='jockeyfullname') %>%
   mutate(jockey_rating = ifelse(is.na(Rating_Jockey), Rating_Jockey_min, Rating_Jockey),
@@ -456,6 +458,7 @@ pre_model_data <- gb_jumps_all_cols %>%
          age_category=ifelse(horseage <= 2, '2yo only', 'Older (3yo+, ages combined)')) %>%
   group_by(raceid) %>%
   mutate(bf_prob_60_rank = rank(bsp_60, ties.method="min"),
+         bf_prob_10_rank = rank(bsp_60, ties.method="min"),
          runners_under_5=sum(bsp_60<5),
          raceclass_5_6=fct(ifelse(raceclass %in% c(5, 6), 1, 0))) %>% ungroup() %>%
     # join class data
@@ -503,7 +506,9 @@ pre_model_data <- gb_jumps_all_cols %>%
    mutate(fave_price=min(bf_price)) %>% 
    ungroup() %>%
    #mutate(across(c(jockey_rating_top, trainer_rating_top), ~as.factor(.))) %>%
-  arrange(scheduledtimeofracegmt, saddlecloth)
+  arrange(scheduledtimeofracegmt, saddlecloth) %>%
+  # # join new k ratings
+  left_join(., kerdos_ratings_new, by=c('raceid', 'horsecode'))
 
 
 # rating anomalies to be removed

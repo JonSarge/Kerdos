@@ -13,11 +13,11 @@
   hms_times=function(x){format(as.POSIXct(x, origin="1970-01-01",tz="UTC"), '%H:%M')}
   
   # gerenerate test pnl df 
-  pnl_df <- function(ranks){
-    dat <- bind_cols(test_data, 
-                     winprob=predictions$.pred_Win,
-                     winclass=predictions$.pred_class,
-                     ) %>%
+  pnl_df <- function(ranks, data = test_data, preds = predictions){
+    dat <- bind_cols(data, 
+                     winprob  = preds$.pred_Win,
+                     winclass = preds$.pred_class
+      ) %>%
       group_by(raceid) %>%
       mutate(
         winprob_adj=winprob/sum(winprob),
@@ -252,6 +252,7 @@
   
   print('Generating predictions...')
   
+  # test set predictions
   predictions <- final_model %>%
     predict(test_data) %>%
     bind_cols(final_model %>% predict(test_data, type = "prob")) %>%
@@ -259,6 +260,12 @@
     rowwise() %>%
     mutate(max_pred_prob = max(c_across(starts_with(".pred_") & where(is.numeric)))) %>%
     ungroup()
+  
+  # train set predictions (for train_pnl_dat)
+  train_predictions <- final_model %>%
+    predict(train_data_preds) %>%
+    bind_cols(final_model %>% predict(train_data_preds, type = "prob")) %>%
+    bind_cols(train_data_preds %>% select(all_of(target_var)))
   
   # bsp sim predictions
   # predictions_sim <- final_model %>%

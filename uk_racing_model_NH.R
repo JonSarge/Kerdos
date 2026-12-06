@@ -23,6 +23,7 @@ packages <- c(
 invisible(lapply(packages, function(pkg) {
   if (!(pkg %in% (.packages()))) {
     library(pkg, character.only = TRUE)
+    options(dplyr.summarise.inform = FALSE); options(scipen=99)
   }
 }))
 
@@ -54,18 +55,18 @@ model_vars = c(
    'kerdos_rating_z',
    'kerdos_rating_rank',
    'fave_price',
-   # 'distance_m',
+    #'distance_m',
     'weightcarried',
-   # 'horseage',
-   # 'daysoff',
+    # 'horseage',
+    # 'daysoff',
    # 'sb_m',
    'bf_prob_60',
    'bf_prob_60_rank',
    #'bf_prob_run1_fluc',
    #'bf_prob_60_5'
    #'racetype',
-   'pace_pred'
-   # 'raceclass'
+   'pace_pred',
+    'raceclass'
   # 'iphintsoverallpace',
   # 'field_size',
   # 'won_a_race',
@@ -106,12 +107,13 @@ for(j in 1:sim_n){
 # modelling df w. final filters    
 model_data <- pre_model_data %>%  
   filter(!raceid %in% ratings_remove$raceid, # ADD 1-2 K=NULL RACES BACK IN
-         raceclass %in% c(4:6), # Separate model for C1 races
-         numberofrunners >= 5,
+         raceclass %in% c(1:6), # Separate model for C1 races
+         numberofrunners >= 6,
          !is.na(bf_prob_60), # A few missing from Apr 2024
          !is.na(kerdos_rating_z), # INVESTIGATE!!!
          !is.na(pace_pred),
          !is.na(positionofficial),
+         #racetype=='Hurdle'
          #!is.na(jockey_rating),
          #!is.na(trainer_rating)
   ) %>% unique()
@@ -145,9 +147,9 @@ test_data <- model_data %>%
 tuneModels = 0; randomGrid = 1; randomGridSize = 10 
 
 # Create tuning grid with specified values
-trees = 500 # specify n trees sequence
+trees = 750 # specify n trees sequence
 min_n = 10 # specify minimum tree n sequenc
-tree_depth = 3
+tree_depth = 4
 learn_rate = 0.1
 loss_reduction = 0.01
 
@@ -157,15 +159,14 @@ if(savedObjPreds==1) savedWinprobObj = 'gb_AW_winprobs_2026-10-08.rds' # edit ob
 source('uk_racing_model_tune.R') # xbg tuning script
 
 #### generate results ####
-test_pnl_dat <- pnl_df(c(1:4)) %>%
+test_pnl_dat <- pnl_df(c(1:4), data = test_data, preds = predictions) %>%
   select(all_of(race_vars), year, month, all_of(model_vars), c(win:conf_level), 
          -winclass, racetype) %>% # Rating_Jockey, Rating_Trainer, 
   relocate(starts_with('betfairwin'), .before=winprob) %>%
   rename(surface=racesurfacename) %>%
-  filter(racecode %in% c('I'),  #!racecode %in% c('GA', 'S', 'W', 'E', 'X', 'IA', 'P'),
-         #racetype == 'Chase'
+  filter(racecode %in% c('I', 'IA'),  #!racecode %in% c('GA', 'S', 'W', 'E', 'X', 'IA', 'P'),
+         #racetype == 'Hurdle',
          #month != 'Jan'
-         bsp_index != 8
          ) %>%
   mutate(bf_firm=ifelse(bf_prob_5 > bf_prob_60, 1, 0),
          bf_int = sim_ints[i],
@@ -191,13 +192,35 @@ print(pnl_table(test_pnl_dat, c( 'raceclass' ), 0, 0, 0.1)) # winprob rank
 print(pnl_table(test_pnl_dat, c( 'racecode'), 0, 0, 0.1)) # winprob rank
 print(pnl_table(test_pnl_dat, c( 'bsp_index_all' ), 0, 0, 0.1)) # overall
 print(pnl_table(test_pnl_dat, c( 'racetype' ), 0, 0, 0.1)) # flucs
-
 # list all test_pnl df's
 sim_int_list[[length(sim_int_list)+1]] = test_pnl_dat
 message("Run seed: ", seed_val) 
-
 } # j sim loop
 
+# training sample w final filtering
+train_data_preds <- model_data %>% 
+  filter(meetingdate >= train_date_start,
+         meetingdate < test_date_start,
+         year==2025,
+         month=='Dec',
+         racecode %in% c('I'), # low quality/sample races  
+         between(betfairwinsp, 1.5, 50)
+  ) %>%
+  select(names(test_data)) 
+
+train_pnl_dat <- pnl_df(c(1:4), data = train_data_preds, preds = train_predictions) %>%
+  select(all_of(race_vars), year, month, all_of(model_vars), c(win:conf_level), 
+         -winclass, racetype) %>%
+  relocate(starts_with('betfairwin'), .before=winprob) %>%
+  rename(surface=racesurfacename) %>%
+  filter(racecode %in% c('I', 'IA')) %>%
+  mutate(bf_firm=ifelse(bf_prob_5 > bf_prob_60, 1, 0),
+         bf_int = sim_ints[i],
+         sim_n = j,
+         seed_value=seed_val
+  )
+
+print(pnl_table(train_pnl_dat, c( 'bsp_index', 'bsp_bin' ), 0, 0.0, 0.1)) 
 
 # export results csv
 # write.csv(test_pnl_dat, paste0('test_pnl_nh_',  Sys.Date(), '.csv') , row.names=F, na='')
